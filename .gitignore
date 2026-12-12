@@ -78,6 +78,8 @@ web_modules/
 .yarn-integrity
 
 # dotenv environment variable files
+.dev.vars*
+.wrangler/
 .env
 .env.development.local
 .env.test.local

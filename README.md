@@ -6,8 +6,12 @@
 
   <img src="https://img.shields.io/badge/Cloudflare-F69652?style=flat&logo=cloudflare&logoColor=white" alt="Cloudflare Workers" />
   <img src="https://img.shields.io/badge/Version-2.0*-F69652?style=flat&labelColor=2B3137" alt="Version 2.0/substats" />
-  <a href="https://github.com/spencerwooo/substats/actions?query=workflow%3ADeploy"><img src="https://github.com/spencerwooo/substats/workflows/Deploy/badge.svg" alt="Vercel" /></a>
+  <a href="https://github.com/idealclover/substats/actions/workflows/main.yml"><img src="https://github.com/idealclover/substats/actions/workflows/main.yml/badge.svg" alt="Worker checks" /></a>
 </div>
+
+## Self-hosted fork
+
+This fork fixes the Zhihu and Bilibili counters and keeps the original `/stats/:source/:key` API. See the [Worker setup and provider notes](worker/README.md) for local checks, deployment and limitations. **The `api.swo.moe` URLs and badges below point to the original service, not this fork.** Replace that origin with your own Worker URL.
 
 ## Get started
 
@@ -35,8 +39,10 @@ I respond:
 {
   source: string,
   key: string,
-  failed: true | false,
-  count: number | string  // Most often it's a number when source !== 'common'
+  failed: boolean,
+  count?: number | string, // Omitted on failure; only 'common' may return strings
+  approximate?: true,      // Rounded public counter, e.g. 1.2M
+  message?: string         // Present on failure
 }
 ```
 
@@ -172,7 +178,7 @@ Yes, `substats` is now version `v2.0-beta`! Most of the updates are under-the-ho
 - [x] Updated to CloudFlare's module workers.
 - [x] Worker is built with `esbuild` instead of `webpack`, extra fast!
 - [x] Support for Newsblur has been deprecated ~~(seems nobody uses it)~~.
-- [x] KV storages are now supported, some routes including `instagram` depends on this for storing cookies (wip).
+- [x] Instagram reads public profile metadata without cookies or KV in this fork.
 - [x] Caching is ported to module workers in 2.0 and supported as always.
 - [x] New documentation and query builder.
 

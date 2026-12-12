@@ -1,76 +1,73 @@
-import type { SupportedProviders } from './types'
-
-import { Hono } from 'hono'
-import { cors } from 'hono/cors'
-
+import type { SubstatsResponse, SupportedProviders } from './types'
 import getProviders from './providers'
 
 const providers = getProviders()
+const cors = { 'Access-Control-Allow-Origin': '*' }
 
-const corsHeaders = {
-  origin: '*',
-  allowHeaders: ['*'],
-  allowMethods: ['GET', 'OPTIONS'],
+function result(data: SubstatsResponse): Response {
+  const response = Response.json(data, { headers: cors })
+  if (data.failed) response.headers.set('Cache-Control', 'no-store')
+  return response
 }
 
-const app = new Hono<{ Bindings: Env }>()
-app.use('/stats/*', cors(corsHeaders))
-
-// Prefix all requests with /stats as production points to api.swo.moe/stats*
-app.get('/stats', c => {
-  const resp = Object.keys(providers)
-  return c.json(resp)
-})
-
-// The 'common' route, would look for endpoint and dataPath in the query. If
-// found, direct to the generalProviderHandler
-app.get('/stats/common', async c => {
-  const { endpoint, datapath } = c.req.query()
-  if (!endpoint || !datapath) {
-    return c.json({ message: 'Invalid request' }, 400)
-  }
-
-  const resp = await providers.common('', c.env, endpoint, datapath)
-  return c.json(resp)
-})
-
-// A simpler route in the format of /:source/:key, returning only single sources
-app.get('/stats/:source/:key', async c => {
-  const { source, key } = c.req.param()
-
-  // If 'source' is somehow 'common', return 501 error
-  if (source === 'common') {
-    return c.json(
-      { message: 'Use /stats/common?endpoint={a}&datapath={b} please' },
-      501,
-    )
-  }
-
-  // If 'source' is not one of the available providers, return 501 error
-  if (!(source in providers)) {
-    return c.json({ message: `'${source}' is not supported yet` }, 501)
-  }
-
-  const resp = await providers[source as SupportedProviders](key, c.env)
-  return c.json(resp)
-})
-
-// // TODO: A full 1.0 version route with multiple sources and keys
-// router.get('/', (req: SubstatsRequest) => {
-//   const source = req.query.source
-//   const key = req.query.key
-
-//   const resp = { source: source, key: key }
-//   return createResponse(resp, corsHeaders)
-// })
-
-// Fallback 404 route
-app.all('*', c => c.notFound())
-
-export default function handler(
+export default async function handler(
   request: Request,
   env: Env,
-  context: FetchEvent,
-): Response | Promise<Response> {
-  return app.fetch(request, env, context)
+): Promise<Response> {
+  const url = new URL(request.url)
+  const pathname = url.pathname.replace(/\/$/, '')
+  const notFound = () =>
+    new Response('404 Not Found', { status: 404, headers: cors })
+  if (pathname !== '/stats' && !pathname.startsWith('/stats/'))
+    return notFound()
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...cors,
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': '*',
+      },
+    })
+  }
+  if (request.method !== 'GET') return notFound()
+  if (pathname === '/stats')
+    return Response.json(Object.keys(providers), { headers: cors })
+  if (pathname === '/stats/common') {
+    const endpoint = url.searchParams.get('endpoint')
+    const datapath = url.searchParams.get('datapath')
+    if (!endpoint || !datapath) {
+      return Response.json(
+        { message: 'Invalid request' },
+        { status: 400, headers: cors },
+      )
+    }
+    return result(await providers.common('', env, endpoint, datapath))
+  }
+
+  // Split before decoding: a feed URL is a single percent-encoded path segment.
+  const match = pathname.match(/^\/stats\/([^/]+)\/([^/]+)$/)
+  if (!match) return notFound()
+  let source: string
+  let key: string
+  try {
+    source = decodeURIComponent(match[1])
+    key = decodeURIComponent(match[2])
+  } catch {
+    return Response.json(
+      { message: 'Invalid URL encoding' },
+      { status: 400, headers: cors },
+    )
+  }
+  if (
+    source === 'common' ||
+    !Object.prototype.hasOwnProperty.call(providers, source)
+  ) {
+    const message =
+      source === 'common'
+        ? 'Use /stats/common?endpoint={a}&datapath={b} please'
+        : `'${source}' is not supported yet`
+    return Response.json({ message }, { status: 501, headers: cors })
+  }
+  return result(await providers[source as SupportedProviders](key, env))
 }

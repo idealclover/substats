@@ -1,39 +1,31 @@
-name: Deploy to production
+name: Worker checks
 
 on:
   push:
     branches:
       - main
+  pull_request:
+
+permissions:
+  contents: read
 
 defaults:
   run:
     working-directory: worker
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    name: Deploy to Cloudflare Workers (Production)
     steps:
-      - uses: actions/checkout@master
-
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 18
-
-      - uses: pnpm/action-setup@v2
-        name: Install pnpm
-        id: pnpm-install
+          node-version: 24
+      - uses: pnpm/action-setup@v4
         with:
-          version: 7
-          run_install: true
-
-      - name: Build
-        run: pnpm build
-
-      - name: Publish
-        uses: cloudflare/wrangler-action@2.0.0
-        with:
-          apiToken: ${{ secrets.CF_API_TOKEN }}
-          # environment: "production"
-          workingDirectory: "worker"
-          command: publish --env production
+          version: 7.33.7
+      - run: pnpm --filter ./worker install --frozen-lockfile
+        working-directory: .
+      - run: pnpm run types:check
+      - run: pnpm run lint
+      - run: pnpm test
